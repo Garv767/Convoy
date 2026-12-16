@@ -75,12 +75,16 @@ export default function MyRidesView({
                 <span className="font-mono text-[#60a5fa] bg-[#1E88E5]/10 border border-[#1E88E5]/25 px-2.5 py-0.5 rounded-full">
                   {currentUser.user_net_id}@srmist.edu.in
                 </span>
-                <span className="text-gray-400 bg-white/[0.05] border border-white/[0.08] px-2.5 py-0.5 rounded-full">
-                  {currentUser.department}
-                </span>
-                <span className="text-gray-400 bg-white/[0.05] border border-white/[0.08] px-2.5 py-0.5 rounded-full">
-                  Year {currentUser.year_of_study}
-                </span>
+                {currentUser.department && (
+                  <span className="text-gray-400 bg-white/[0.05] border border-white/[0.08] px-2.5 py-0.5 rounded-full">
+                    {currentUser.department}
+                  </span>
+                )}
+                {currentUser.year_of_study ? (
+                  <span className="text-gray-400 bg-white/[0.05] border border-white/[0.08] px-2.5 py-0.5 rounded-full">
+                    Year {currentUser.year_of_study}
+                  </span>
+                ) : null}
                 {currentUser.phone_number && (
                   <span className="font-mono text-gray-300 bg-white/[0.05] border border-white/[0.08] px-2.5 py-0.5 rounded-full">
                     {currentUser.phone_number}

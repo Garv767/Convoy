@@ -22,19 +22,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Ride not found' }, { status: 404 });
     }
 
-    // 2. Fetch Host Profile & Passenger Profile
-    const [{ data: hostProfile }, { data: passengerProfile }] = await Promise.all([
-      supabase.from('commute_profiles').select('full_name, user_net_id').eq('id', ride.host_id).single(),
-      supabase.from('commute_profiles').select('full_name, user_net_id, department, year_of_study').eq('id', passengerId).single(),
-    ]);
+    // 2. Resolve host email + display names via a gated SECURITY DEFINER RPC
+    //    (identity lives in the shared profiles table; this route runs with the anon key).
+    const { data: target } = await supabase.rpc('convoy_notification_target', {
+      p_ride_id: rideId,
+      p_passenger_id: passengerId,
+    });
 
-    if (!hostProfile?.user_net_id) {
-      return NextResponse.json({ error: 'Host profile netId not found' }, { status: 404 });
+    const hostEmail: string | undefined = target?.host_email;
+    if (!hostEmail) {
+      return NextResponse.json({ error: 'Host notification target not found' }, { status: 404 });
     }
 
-    const hostEmail = `${hostProfile.user_net_id.toLowerCase().trim()}@srmist.edu.in`;
-    const passengerName = passengerProfile?.full_name || passengerProfile?.user_net_id || 'A fellow student';
-    const passengerDept = passengerProfile?.department ? `${passengerProfile.department}` : 'SRMIST';
+    const hostName = target?.host_name || 'Host';
+    const passengerName = target?.passenger_name || 'A fellow student';
+    const passengerDept = target?.passenger_department || 'SRMIST';
 
     // 3. Email Subject & HTML Template (Unfugly Dark Aesthetic)
     const emailSubject = `🚗 Convoy: ${passengerName} requested to join your ride to ${ride.destination}`;
@@ -65,7 +67,7 @@ export async function POST(req: NextRequest) {
     </div>
     <div class="content">
       <div class="badge">New Ride Request</div>
-      <h3 style="color: #ffffff; font-size: 18px; margin: 14px 0 8px 0;">Hey ${hostProfile.full_name || 'Host'},</h3>
+      <h3 style="color: #ffffff; font-size: 18px; margin: 14px 0 8px 0;">Hey ${hostName},</h3>
       <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6; margin: 0 0 16px 0;">
         <strong>${passengerName}</strong> (${passengerDept}) just sent a request to join your Convoy ride.
       </p>

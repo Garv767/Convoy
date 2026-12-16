@@ -8,6 +8,26 @@ import {
 } from '../types';
 
 /**
+ * Map the get_my_convoy_identity() RPC payload (profiles ∪ convoy_contacts) to UserProfile.
+ */
+function mapIdentity(row: any): UserProfile {
+  return {
+    id: row.id,
+    user_net_id: row.user_net_id || '',
+    full_name: row.full_name || '',
+    phone_number: row.phone_number || undefined,
+    whatsapp_number: row.whatsapp_number || undefined,
+    gender: (row.gender as UserProfile['gender']) ?? null,
+    gender_verified: Boolean(row.gender_verified),
+    department: row.department || undefined,
+    year_of_study: row.year_of_study ?? undefined,
+    batch_year: row.batch_year ?? undefined,
+    has_contact: Boolean(row.has_contact),
+    is_verified: Boolean(row.gender_verified),
+  };
+}
+
+/**
  * Fetch all active rides from the sanitized public view.
  * Zero PII is exposed.
  */
@@ -31,48 +51,53 @@ export async function fetchLiveRides(): Promise<{ data: RideListing[]; error: st
 }
 
 /**
- * Fetch user profile by Auth UUID.
+ * Fetch the signed-in student's merged identity (verified profiles ∪ Convoy contact).
+ * Gender here is VERIFIED-only (from the shared profiles table) and may be null.
+ * The `userId` argument is accepted for call-site compatibility; the RPC uses auth.uid().
  */
-export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
+export async function fetchUserProfile(_userId?: string): Promise<UserProfile | null> {
   try {
-    const { data, error } = await supabase
-      .from('commute_profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
-
+    const { data, error } = await supabase.rpc('get_my_convoy_identity');
     if (error) {
-      console.error('Error fetching profile:', error.message);
+      console.error('Error fetching identity:', error.message);
       return null;
     }
-    return data as UserProfile | null;
+    if (!data) return null;
+    return mapIdentity(data);
   } catch {
     return null;
   }
 }
 
 /**
- * Create or update student profile in commute_profiles.
+ * Save the student's Convoy CONTACT data (phone / WhatsApp + display fallbacks) into
+ * convoy_contacts. Gender is never written here — it is verified from the shared
+ * profiles table (SRM Student Portal). Returns the freshly merged identity.
  */
-export async function saveUserProfile(profile: UserProfile): Promise<{ success: boolean; error: string | null }> {
+export async function saveUserProfile(
+  profile: UserProfile
+): Promise<{ success: boolean; profile?: UserProfile | null; error: string | null }> {
   try {
     const { error } = await supabase
-      .from('commute_profiles')
-      .upsert({
-        id: profile.id,
-        user_net_id: profile.user_net_id,
-        full_name: profile.full_name,
-        phone_number: profile.phone_number,
-        whatsapp_number: profile.whatsapp_number || profile.phone_number,
-        gender: profile.gender,
-        department: profile.department,
-        year_of_study: profile.year_of_study,
-        is_verified: true,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'id' });
+      .from('convoy_contacts')
+      .upsert(
+        {
+          id: profile.id,
+          full_name: profile.full_name,
+          phone_number: profile.phone_number || '',
+          whatsapp_number: profile.whatsapp_number || profile.phone_number || null,
+          department: profile.department || null,
+          year_of_study: profile.year_of_study ?? null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
 
     if (error) return { success: false, error: error.message };
-    return { success: true, error: null };
+
+    // Re-read the merged identity so callers get verified gender alongside the contact.
+    const merged = await fetchUserProfile(profile.id);
+    return { success: true, profile: merged, error: null };
   } catch (err: any) {
     return { success: false, error: err.message };
   }
@@ -195,18 +220,28 @@ export async function submitLiveRequest(input: {
   seats: number;
   landmark: string;
   message: string;
-}): Promise<{ success: boolean; error: string | null }> {
+}): Promise<{ success: boolean; error: string | null; needsVerification?: boolean }> {
   try {
-    const { error } = await supabase.from('commute_requests').insert({
-      ride_id: input.rideId,
-      passenger_id: input.passengerId,
-      seats_requested: input.seats,
-      pickup_landmark: input.landmark || null,
-      message: input.message || null,
-      status: 'pending',
+    // Server-authoritative join: enforces gender preference + seat availability in the DB.
+    const { data, error } = await supabase.rpc('convoy_request_to_join', {
+      p_ride_id: input.rideId,
+      p_seats: input.seats,
+      p_landmark: input.landmark || null,
+      p_message: input.message || null,
     });
 
     if (error) return { success: false, error: error.message };
+
+    if (!data?.success) {
+      if (data?.error === 'VERIFY_GENDER') {
+        return {
+          success: false,
+          needsVerification: true,
+          error: data?.message || 'Verify your gender to join this ride.',
+        };
+      }
+      return { success: false, error: data?.error || 'Failed to send request' };
+    }
 
     // Fire-and-forget host email notification
     fetch('/api/notify-host', {
@@ -246,11 +281,12 @@ export async function fetchIncomingRequests(hostId: string): Promise<RideRequest
 
     if (reqsErr || !reqs) return [];
 
-    // 3. Fetch profiles of passengers
+    // 3. Fetch VERIFIED identity of passengers (safe columns only; phone stays gated
+    //    behind get_ride_contacts and is intentionally not surfaced in the list).
     const passengerIds = Array.from(new Set(reqs.map((r) => r.passenger_id)));
     const { data: profiles } = await supabase
-      .from('commute_profiles')
-      .select('*')
+      .from('convoy_student_identity')
+      .select('id, user_net_id, full_name, gender, department')
       .in('id', passengerIds);
 
     const profileMap = new Map(profiles?.map((p) => [p.id, p]) || []);
@@ -264,10 +300,8 @@ export async function fetchIncomingRequests(hostId: string): Promise<RideRequest
         passenger_id: r.passenger_id,
         passenger_net_id: p?.user_net_id || 'student',
         passenger_name: p?.full_name || 'SRM Student',
-        passenger_gender: p?.gender || 'other',
+        passenger_gender: (p?.gender as RideRequest['passenger_gender']) || 'other',
         passenger_department: p?.department || 'SRMIST',
-        passenger_phone: p?.phone_number,
-        passenger_whatsapp: p?.whatsapp_number,
         seats_requested: r.seats_requested,
         pickup_landmark: r.pickup_landmark,
         message: r.message,

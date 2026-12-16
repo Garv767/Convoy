@@ -1,6 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, ArrowRight, X } from 'lucide-react';
-import { UserProfile, UserGender } from '../types';
+import { ShieldCheck, ArrowRight, X, BadgeCheck, ExternalLink } from 'lucide-react';
+import { UserProfile } from '../types';
+
+const UNFUGLY_URL = process.env.NEXT_PUBLIC_UNFUGLY_URL || 'https://unfugly.app';
+
+const GENDER_LABEL: Record<string, string> = {
+  female: 'Female',
+  male: 'Male',
+  other: 'Other',
+};
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -25,17 +33,19 @@ export default function ProfileModal({
   const [fullName, setFullName] = useState(initialProfile?.full_name || '');
   const [phoneNumber, setPhoneNumber] = useState(initialProfile?.phone_number || '');
   const [whatsappNumber, setWhatsappNumber] = useState(initialProfile?.whatsapp_number || '');
-  const [gender, setGender] = useState<UserGender>(initialProfile?.gender || 'male');
   const [department, setDepartment] = useState(initialProfile?.department || 'B.Tech CSE');
   const [yearOfStudy, setYearOfStudy] = useState(initialProfile?.year_of_study || 3);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Gender is VERIFIED from the shared profiles table (SRM Student Portal) — never set here.
+  const verifiedGender = initialProfile?.gender ?? null;
+  const genderVerified = Boolean(initialProfile?.gender_verified);
 
   useEffect(() => {
     if (initialProfile) {
       setFullName(initialProfile.full_name || '');
       setPhoneNumber(initialProfile.phone_number || '');
       setWhatsappNumber(initialProfile.whatsapp_number || '');
-      setGender(initialProfile.gender || 'male');
       setDepartment(initialProfile.department || 'B.Tech CSE');
       setYearOfStudy(initialProfile.year_of_study || 3);
     }
@@ -54,10 +64,12 @@ export default function ProfileModal({
       full_name: fullName.trim(),
       phone_number: phoneNumber.trim(),
       whatsapp_number: whatsappNumber.trim() || phoneNumber.trim(),
-      gender,
+      // Carry verified identity through unchanged; saveUserProfile writes contact only.
+      gender: verifiedGender,
+      gender_verified: genderVerified,
       department: department.trim(),
       year_of_study: Number(yearOfStudy),
-      is_verified: true,
+      is_verified: genderVerified,
     });
     setIsSubmitting(false);
   };
@@ -138,43 +150,31 @@ export default function ProfileModal({
 
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
-              Gender
+              Gender (verified)
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setGender('male')}
-                className={`py-2 px-2 rounded-xl text-xs font-semibold border text-center transition-all cursor-pointer ${
-                  gender === 'male'
-                    ? 'border-[#1E88E5] bg-[#1E88E5]/20 text-[#60a5fa] shadow-sm'
-                    : 'border-white/[0.08] bg-[#101216] text-gray-400 hover:text-white'
-                }`}
+            {genderVerified && verifiedGender ? (
+              <div className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5">
+                <span className="text-xs font-semibold text-white">
+                  {GENDER_LABEL[verifiedGender] || verifiedGender}
+                </span>
+                <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  Verified
+                </span>
+              </div>
+            ) : (
+              <a
+                href={`${UNFUGLY_URL}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between rounded-xl border border-[#FBC02D]/30 bg-[#FBC02D]/10 px-3.5 py-2.5 group"
               >
-                Male
-              </button>
-              <button
-                type="button"
-                onClick={() => setGender('female')}
-                className={`py-2 px-2 rounded-xl text-xs font-semibold border text-center transition-all cursor-pointer ${
-                  gender === 'female'
-                    ? 'border-rose-400/50 bg-rose-500/20 text-rose-300 shadow-sm'
-                    : 'border-white/[0.08] bg-[#101216] text-gray-400 hover:text-white'
-                }`}
-              >
-                Female
-              </button>
-              <button
-                type="button"
-                onClick={() => setGender('other')}
-                className={`py-2 px-2 rounded-xl text-xs font-semibold border text-center transition-all cursor-pointer ${
-                  gender === 'other'
-                    ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300 shadow-sm'
-                    : 'border-white/[0.08] bg-[#101216] text-gray-400 hover:text-white'
-                }`}
-              >
-                Other
-              </button>
-            </div>
+                <span className="text-[11px] text-[#FBC02D] leading-snug pr-2">
+                  Connect your Student Portal on Unfugly to verify your gender — required to host or join gender-restricted rides.
+                </span>
+                <ExternalLink className="w-4 h-4 text-[#FBC02D] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+              </a>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

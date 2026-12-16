@@ -157,7 +157,8 @@ export default function Home() {
   const handleSaveProfile = async (profileData: UserProfile) => {
     const res = await saveUserProfile(profileData);
     if (res.success) {
-      setCurrentUser(profileData);
+      // Prefer the DB-merged identity (carries verified gender from profiles).
+      setCurrentUser(res.profile || profileData);
       setIsProfileModalOpen(false);
     } else {
       alert('Failed to save profile: ' + res.error);
@@ -246,6 +247,12 @@ export default function Home() {
     if (res.success) {
       alert('Request sent to host!');
       if (currentUser) loadRequests();
+    } else if (res.needsVerification) {
+      alert(
+        (res.error || 'Verify your gender to join this ride.') +
+          '\n\nConnect your Student Portal on Unfugly, then reopen your profile here.'
+      );
+      setIsProfileModalOpen(true);
     } else {
       alert('Failed to send request: ' + res.error);
     }
@@ -338,6 +345,22 @@ export default function Home() {
     // Mode filter
     if (selectedMode !== 'all' && ride.transport_mode !== selectedMode) {
       return false;
+    }
+
+    // Gender-eligibility: hide gender-restricted rides a signed-in student with a
+    // KNOWN verified gender cannot join. Unverified users still see them (the card
+    // prompts verification). The host always sees their own ride.
+    if (
+      currentUser &&
+      currentUser.gender &&
+      ride.host_id !== currentUser.id
+    ) {
+      if (ride.gender_preference === 'female_only' && currentUser.gender !== 'female') {
+        return false;
+      }
+      if (ride.gender_preference === 'male_only' && currentUser.gender !== 'male') {
+        return false;
+      }
     }
 
     return true;

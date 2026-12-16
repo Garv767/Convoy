@@ -9,13 +9,31 @@ export interface UserProfile {
   id: string;
   user_net_id: string;
   full_name: string;
+  // Contact data — stored in convoy_contacts (Convoy-owned, never in shared profiles).
+  phone_number?: string;
+  whatsapp_number?: string;
+  // Identity — read from the shared, verified `profiles` table. `gender` is VERIFIED
+  // (SRM Student Portal iden=17) and is null until the student connects their portal.
+  gender: UserGender | null;
+  gender_verified: boolean;
+  department?: string;
+  year_of_study?: number;
+  batch_year?: number;
+  // True once a contact row exists in convoy_contacts.
+  has_contact?: boolean;
+  // Legacy alias of gender_verified (kept so older callers compile).
+  is_verified?: boolean;
+  created_at?: string;
+}
+
+// Contact-only payload written to convoy_contacts (gender is never set here).
+export interface ContactInput {
+  id: string;
+  full_name: string;
   phone_number: string;
   whatsapp_number?: string;
-  gender: UserGender;
-  department: string;
-  year_of_study: number;
-  is_verified: boolean;
-  created_at?: string;
+  department?: string;
+  year_of_study?: number;
 }
 
 export interface RideListing {
@@ -36,9 +54,12 @@ export interface RideListing {
   notes?: string;
   status: 'active' | 'full' | 'completed' | 'cancelled';
   created_at: string;
-  host_gender: UserGender;
-  host_department: string;
-  host_year: number;
+  // Host identity resolved from the shared `profiles` table (null when the host has
+  // not yet connected their Student Portal, i.e. unverified).
+  host_gender: UserGender | null;
+  host_department?: string;
+  host_batch_year?: number;
+  host_year?: number;
   host_is_verified: boolean;
   exam_session?: ExamSession;
   exam_venue?: string;

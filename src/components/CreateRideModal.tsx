@@ -8,7 +8,7 @@ import {
   GraduationCap,
   Users,
 } from 'lucide-react';
-import { TransportMode, ExamSession, RideListing, UserProfile } from '../types';
+import { TransportMode, ExamSession, RideListing, UserProfile, GenderPreference } from '../types';
 
 interface CreateRideModalProps {
   isOpen: boolean;
@@ -57,6 +57,9 @@ export default function CreateRideModal({
   // Notes
   const [notes, setNotes] = useState('');
 
+  // Gender preference (who may join). Restricted options require the host's VERIFIED gender.
+  const [genderPreference, setGenderPreference] = useState<GenderPreference>('any');
+
   React.useEffect(() => {
     if (initialRide) {
       setExamShift(initialRide.exam_session || 'FN');
@@ -69,6 +72,7 @@ export default function CreateRideModal({
       const occupied = Math.max(1, (initialRide.total_seats || 1) - (initialRide.available_seats || 0));
       setFilledSeats(occupied);
       setNotes(initialRide.notes || '');
+      setGenderPreference(initialRide.gender_preference || 'any');
     } else {
       setExamShift('FN');
       setDepartureDate(new Date().toISOString().split('T')[0]);
@@ -79,6 +83,7 @@ export default function CreateRideModal({
       setAvailableSeats(2);
       setFilledSeats(1);
       setNotes('');
+      setGenderPreference('any');
     }
   }, [initialRide, isOpen]);
 
@@ -127,6 +132,7 @@ export default function CreateRideModal({
         vehicle_type: getModeLabel(transportMode),
         total_seats: total,
         available_seats: Number(availableSeats),
+        gender_preference: genderPreference,
         notes: notes.trim() || undefined,
       });
     } else {
@@ -144,12 +150,11 @@ export default function CreateRideModal({
         total_seats: total,
         available_seats: Number(availableSeats),
         fare_type: 'split',
-        gender_preference: 'any',
+        gender_preference: genderPreference,
         notes: notes.trim() || undefined,
-        host_gender: currentUser?.gender || 'other',
+        host_gender: currentUser?.gender ?? null,
         host_department: currentUser?.department || 'SRMIST',
-        host_year: currentUser?.year_of_study || 1,
-        host_is_verified: currentUser?.is_verified || false,
+        host_is_verified: currentUser?.gender_verified || false,
       });
     }
 
@@ -436,6 +441,52 @@ export default function CreateRideModal({
                 </p>
               </div>
             </div>
+          </div>
+
+          {/* 5b. Who can join (gender preference) */}
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2">
+              Who can join
+            </label>
+            {(() => {
+              const verified = Boolean(currentUser?.gender_verified);
+              const canFemaleOnly = verified && currentUser?.gender === 'female';
+              const canMaleOnly = verified && currentUser?.gender === 'male';
+              const opts: { value: GenderPreference; label: string; enabled: boolean }[] = [
+                { value: 'any', label: 'Anyone', enabled: true },
+                { value: 'female_only', label: 'Female only', enabled: canFemaleOnly },
+                { value: 'male_only', label: 'Male only', enabled: canMaleOnly },
+              ];
+              return (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    {opts.map((o) => (
+                      <button
+                        key={o.value}
+                        type="button"
+                        disabled={!o.enabled}
+                        onClick={() => o.enabled && setGenderPreference(o.value)}
+                        title={!o.enabled ? 'Requires a matching verified gender' : undefined}
+                        className={`py-2 px-2 rounded-xl text-xs font-semibold border text-center transition-all ${
+                          genderPreference === o.value && o.enabled
+                            ? 'border-[#1E88E5] bg-[#1E88E5]/20 text-[#60a5fa] shadow-sm cursor-pointer'
+                            : o.enabled
+                            ? 'border-white/[0.08] bg-[#101216] text-gray-400 hover:text-white cursor-pointer'
+                            : 'border-white/[0.04] bg-[#101216] text-gray-600 opacity-50 cursor-not-allowed'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                  {!verified && (
+                    <p className="text-[11px] text-[#FBC02D] mt-1.5">
+                      Connect your Student Portal on Unfugly to verify your gender and host gender-restricted rides.
+                    </p>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* 6. Notes */}

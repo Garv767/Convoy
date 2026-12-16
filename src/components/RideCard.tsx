@@ -1,12 +1,12 @@
 import React from 'react';
 import {
   Clock,
-  Users,
   GraduationCap,
   MessageCircle,
   CheckCircle2,
   ArrowRight,
   Edit3,
+  ShieldCheck,
 } from 'lucide-react';
 import { RideListing, UserProfile, RequestStatus, UnlockedContact } from '../types';
 import TransportBadge from './TransportBadge';
@@ -32,6 +32,10 @@ export default function RideCard({
   const isAccepted = userRequestStatus === 'accepted';
   const isPending = userRequestStatus === 'pending';
   const isFull = ride.available_seats <= 0;
+  const isGendered =
+    ride.gender_preference === 'female_only' || ride.gender_preference === 'male_only';
+  // Signed-in but unverified student looking at a gender-restricted ride.
+  const needsVerify = Boolean(currentUser && !currentUser.gender && isGendered);
 
   // Format date readable
   const formatDate = (dateStr: string) => {
@@ -69,6 +73,18 @@ export default function RideCard({
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#22252c] text-gray-300 border border-[#323642]">
                 <GraduationCap className="w-3 h-3 text-[#1E88E5]" />
                 {ride.exam_session === 'FN' ? 'FN Shift' : 'AN Shift'}
+              </span>
+            )}
+            {ride.gender_preference === 'female_only' && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                <ShieldCheck className="w-3 h-3" />
+                Female only
+              </span>
+            )}
+            {ride.gender_preference === 'male_only' && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                <ShieldCheck className="w-3 h-3" />
+                Male only
               </span>
             )}
           </div>
@@ -180,13 +196,20 @@ export default function RideCard({
           <div className="flex items-center gap-2 truncate">
             {/* Host Avatar Ring (Unfugly Blue) */}
             <div className="w-6 h-6 rounded-full bg-[#1E88E5]/20 border border-[#1E88E5]/50 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
-              {ride.host_gender === 'female' ? 'F' : 'M'}
+              {ride.host_gender === 'female' ? 'F' : ride.host_gender === 'male' ? 'M' : 'S'}
             </div>
             <div className="flex items-center gap-1 truncate">
               <span className="truncate text-gray-300 font-medium">
-                {ride.host_gender ? (ride.host_gender === 'female' ? 'Female Host' : 'Male Host') : 'Host'}
+                {ride.host_gender === 'female'
+                  ? 'Female Host'
+                  : ride.host_gender === 'male'
+                  ? 'Male Host'
+                  : 'Host'}
                 {ride.host_department ? ` · ${ride.host_department}` : ''}
               </span>
+              {ride.host_is_verified && (
+                <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+              )}
             </div>
           </div>
 
@@ -260,7 +283,7 @@ export default function RideCard({
             onClick={() => onRequestJoin(ride)}
             className="btn-primary w-full text-xs py-2.5 gap-2 shadow-md"
           >
-            <span>Request Seat</span>
+            <span>{needsVerify ? 'Verify to Request' : 'Request Seat'}</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </button>
         )}
